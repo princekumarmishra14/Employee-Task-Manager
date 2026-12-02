@@ -25,6 +25,7 @@ const loginSchema = z.object({
 });
 
 export const authConfig: NextAuthConfig = {
+  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   session: {
     strategy: "jwt",
     maxAge: 8 * 60 * 60, // 8 hours default
@@ -100,28 +101,38 @@ export const authConfig: NextAuthConfig = {
             body: JSON.stringify({ email, password }),
           });
 
-          const data = await res.json();
+          const rawText = await res.text();
+          let data: any = null;
+          try {
+            data = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            // Non-JSON response (e.g., Render 502/503 cold-start or gateway HTML)
+            if (res.status >= 500) {
+              throw new Error("DATABASE_UNAVAILABLE");
+            }
+            return null;
+          }
 
-          if (!res.ok || !data.success) {
-            if (data.message?.includes("locked")) {
+          if (!res.ok || !data?.success) {
+            if (data?.message?.includes("locked")) {
               throw new Error("ACCOUNT_LOCKED");
             }
-            if (data.isUnverified) {
+            if (data?.isUnverified) {
               throw new Error("EMAIL_UNVERIFIED");
             }
             if (
               res.status >= 500 ||
               res.status === 503 ||
-              data.message?.toLowerCase().includes("database") ||
-              data.message?.toLowerCase().includes("prisma") ||
-              data.message?.includes("Can't reach")
+              data?.message?.toLowerCase().includes("database") ||
+              data?.message?.toLowerCase().includes("prisma") ||
+              data?.message?.includes("Can't reach")
             ) {
               throw new Error("DATABASE_UNAVAILABLE");
             }
             return null;
           }
 
-          const { accessToken, refreshToken, user: profile } = data.data;
+          const { accessToken, user: profile } = data.data;
 
           return {
             id: profile.id,
@@ -136,7 +147,6 @@ export const authConfig: NextAuthConfig = {
             teamId: profile.teamId,
             permissions: profile.permissions || [],
             accessToken,
-            refreshToken,
           };
           } catch (err) {
             if (
@@ -147,7 +157,7 @@ export const authConfig: NextAuthConfig = {
             )
               throw err;
             console.error("[NextAuth Auth] Delegate login error:", err);
-            return null;
+            throw new Error("DATABASE_UNAVAILABLE");
           }
       },
     }),
@@ -169,7 +179,6 @@ export const authConfig: NextAuthConfig = {
         token.teamId = u.teamId;
         token.permissions = u.permissions;
         token.accessToken = u.accessToken;
-        token.refreshToken = u.refreshToken;
       }
       // Session update trigger (e.g. after role change)
       if (trigger === "update" && session) {
@@ -190,7 +199,6 @@ export const authConfig: NextAuthConfig = {
         su.teamId = token.teamId;
         su.permissions = token.permissions || [];
         su.accessToken = token.accessToken;
-        su.refreshToken = token.refreshToken;
         if (token.name) session.user.name = token.name as string;
         if (token.image) session.user.image = token.image as string;
       }

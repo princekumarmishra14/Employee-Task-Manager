@@ -1,15 +1,16 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Mail, Lock, Eye, EyeOff, Loader2, ShieldAlert, ArrowRight } from "lucide-react";
 import { loginAction } from "@/app/actions/auth";
 import { useTranslation } from "@/hooks/useTranslation";
 import { AuthService } from "@/services/auth.service";
+import { API_BASE_URL } from "@/config/api";
 import PasswordChecklist from "./PasswordChecklist";
 import GoogleButton from "./GoogleButton";
 import RoleQuickLogin, { DemoRole } from "./RoleQuickLogin";
@@ -31,11 +32,23 @@ interface LoginFormProps {
 }
 
 export default function LoginForm({ isRtl = false }: LoginFormProps) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const rawCallbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const callbackUrl =
+    !rawCallbackUrl ||
+    rawCallbackUrl === "/" ||
+    !rawCallbackUrl.startsWith("/") ||
+    rawCallbackUrl.startsWith("//")
+      ? "/dashboard"
+      : rawCallbackUrl;
   const { t } = useTranslation();
   const isGoogleEnabled = isGoogleAuthConfigured();
+
+  // Warm up the Render backend on mount so cold-start latency does not time out Server Actions
+  useEffect(() => {
+    const healthUrl = `${API_BASE_URL.replace(/\/api\/?$/, "")}/health`;
+    fetch(healthUrl, { method: "GET", mode: "cors" }).catch(() => {});
+  }, []);
 
   const [serverError, setServerError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -109,12 +122,17 @@ export default function LoginForm({ isRtl = false }: LoginFormProps) {
 
     startTransition(async () => {
       setVerificationResent(false);
-      const result = await loginAction(formData);
-      if (result?.error) {
-        setServerError(result.error);
-      } else {
-        router.push(callbackUrl);
-        router.refresh();
+      try {
+        const result = await loginAction(formData);
+        if (result?.error) {
+          setServerError(result.error);
+        } else {
+          window.location.assign(callbackUrl);
+        }
+      } catch (err: any) {
+        setServerError(
+          err?.message || "Unable to complete sign in. Please try again."
+        );
       }
     });
   };
@@ -137,12 +155,17 @@ export default function LoginForm({ isRtl = false }: LoginFormProps) {
     formData.append("password", targetCreds.password);
 
     startTransition(async () => {
-      const result = await loginAction(formData);
-      if (result?.error) {
-        setServerError(result.error);
-      } else {
-        router.push(callbackUrl);
-        router.refresh();
+      try {
+        const result = await loginAction(formData);
+        if (result?.error) {
+          setServerError(result.error);
+        } else {
+          window.location.assign(callbackUrl);
+        }
+      } catch (err: any) {
+        setServerError(
+          err?.message || "Unable to complete sign in. Please try again."
+        );
       }
     });
   };

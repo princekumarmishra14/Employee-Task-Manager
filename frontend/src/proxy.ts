@@ -37,8 +37,9 @@ function isPublicPath(pathname: string): boolean {
 export const proxy = auth((req: NextRequest & { auth: any }) => {
   const { pathname } = req.nextUrl;
 
-  // Allow static assets, images, favicon
+  // Never intercept NextAuth API routes, static assets, images, or favicon
   if (
+    pathname.startsWith("/api/auth") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     pathname.includes(".")
@@ -50,21 +51,31 @@ export const proxy = auth((req: NextRequest & { auth: any }) => {
   if (isPublicPath(pathname)) {
     // If already authenticated and trying to access /login or /signup, redirect to dashboard
     if (req.auth && (pathname === "/login" || pathname === "/signup")) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+      const dashUrl = req.nextUrl.clone();
+      dashUrl.pathname = "/dashboard";
+      dashUrl.search = "";
+      return NextResponse.redirect(dashUrl);
     }
     return NextResponse.next();
   }
 
   // Redirect unauthenticated users to /login
   if (!req.auth) {
-    const loginUrl = new URL("/login", req.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    const loginUrl = req.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    if (pathname !== "/") {
+      loginUrl.searchParams.set("callbackUrl", pathname);
+    }
     return NextResponse.redirect(loginUrl);
   }
 
   // Redirect root path to dashboard
   if (pathname === "/") {
-    return NextResponse.redirect(new URL("/dashboard", req.url));
+    const dashUrl = req.nextUrl.clone();
+    dashUrl.pathname = "/dashboard";
+    dashUrl.search = "";
+    return NextResponse.redirect(dashUrl);
   }
 
   return NextResponse.next();
@@ -76,10 +87,11 @@ export const config = {
   matcher: [
     /*
      * Match all request paths EXCEPT:
+     * - api/auth (NextAuth route handlers manage their own CSRF & session cookies)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico
      */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/auth|_next/static|_next/image|favicon.ico).*)",
   ],
 };

@@ -34,7 +34,11 @@ export async function loginAction(
     // Success — no error returned, caller handles redirect
     return {};
   } catch (err: any) {
-    const errorMsg = err?.message || String(err || "");
+    const errorMsg =
+      err?.cause?.err?.message ||
+      err?.cause?.message ||
+      err?.message ||
+      String(err || "");
     if (errorMsg.includes("ACCOUNT_LOCKED")) {
       return {
         error:
@@ -75,7 +79,11 @@ export async function googleLoginAction(
     });
     return {};
   } catch (err: any) {
-    const errorMsg = err?.message || String(err || "");
+    const errorMsg =
+      err?.cause?.err?.message ||
+      err?.cause?.message ||
+      err?.message ||
+      String(err || "");
     if (errorMsg.includes("GOOGLE_UNREGISTERED")) {
       return {
         error:

@@ -4,14 +4,20 @@
  */
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { googleLoginAction } from "@/app/actions/auth";
 import { CredentialResponse } from "@react-oauth/google";
 
 export function useGoogleLogin(callbackUrl: string = "/dashboard") {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const targetUrl =
+    !callbackUrl ||
+    callbackUrl === "/" ||
+    !callbackUrl.startsWith("/") ||
+    callbackUrl.startsWith("//")
+      ? "/dashboard"
+      : callbackUrl;
 
   const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
     const idToken = credentialResponse.credential;
@@ -28,8 +34,7 @@ export function useGoogleLogin(callbackUrl: string = "/dashboard") {
         if (result?.error) {
           setError(result.error);
         } else {
-          router.push(callbackUrl);
-          router.refresh();
+          window.location.assign(targetUrl);
         }
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : "Google Sign-In failed.";
